@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## v2.0.9 Under development
+## v2.0.9 December 09, 2026
 
 - ci(actions): add the reusable `phpbench.yml` and `tally.yml` workflows and composite actions that compare base and head benchmarks.
 
@@ -66,7 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - fix(codeception): update test output path to match actual output directory.
 
-## v1.0.4 February 2, 2026
+## v1.0.4 February 02, 2026
 
 - fix(Codecov): correct parameter name from `file` to `files`.
 
@@ -76,17 +76,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - feat(ecs): add `OrderedTypesFixer` configuration to enhance class type ordering in `ECS` configuration.
 - feat(ci): add `PHP 8.5` support in GitHub workflows.
 
-## v1.0.2 January 3, 2026
+## v1.0.2 January 03, 2026
 
 - chore(repository): remove outdated community guidelines and templates.
 - feat(ecs): add `ECS` configuration file and update workflow to download it.
 - feat(rector): add initial configuration with `PHP 8.1` support.
 
-## v1.0.1 October 8, 2025
+## v1.0.1 October 08, 2025
 
 - fix(codeception): remove unnecessary action permissions monitoring step in `codeception.yml`.
 
-## v1.0.0 October 6, 2025
+## v1.0.0 October 06, 2025
 
 - feat: initial release
 - feat(super-linter): add biome validation options to `super-linter.yml` workflow.
