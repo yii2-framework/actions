@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v2.0.9 Under development
 
+- ci(actions): add the reusable `phpbench.yml` and `tally.yml` workflows and composite actions that compare base and head benchmarks.
+
 ## v2.0.8 November 23, 2026
 
 - fix(workflows)!: move lint defaults to files, extend Codespell exclusions, and remove `use-shared-config` and tool version inputs from `quality.yml`.

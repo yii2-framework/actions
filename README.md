@@ -30,12 +30,16 @@ your CI/CD pipeline with battle-tested, configurable workflows for testing, stat
   Codeception testing framework.
 - [`infection.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/infection.yml) - Mutation
   testing with Infection.
+- [`phpbench.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/phpbench.yml) - PHPBench
+  wall-time comparison of the base and head commits.
 - [`phpunit-database.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/phpunit-database.yml) -
   PHPUnit with database services.
 - [`phpunit.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/phpunit.yml) - PHPUnit testing
   with coverage.
 - [`playwright.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/playwright.yml) - Playwright
   browser testing.
+- [`tally.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/tally.yml) - Tally instruction
+  count regression check of the base and head commits.
 - [`testo.yml`](https://github.com/yii2-framework/actions/blob/main/.github/workflows/testo.yml) - Testo testing with
   coverage.
 
@@ -65,12 +69,16 @@ your CI/CD pipeline with battle-tested, configurable workflows for testing, stat
   environment setup.
 - [`php-setup`](https://github.com/yii2-framework/actions/blob/main/actions/php-setup/action.yml) - PHP environment
   setup.
+- [`phpbench-runner`](https://github.com/yii2-framework/actions/blob/main/actions/phpbench/action.yml) - PHPBench base
+  and head comparison.
 - [`phpunit-runner`](https://github.com/yii2-framework/actions/blob/main/actions/phpunit/action.yml) - Advanced PHPUnit
   execution.
 - [`playwright`](https://github.com/yii2-framework/actions/blob/main/actions/playwright/action.yml) - Playwright browser
   installation.
 - [`prettier`](https://github.com/yii2-framework/actions/blob/main/actions/prettier/action.yml) - Markdown and YAML
   formatting validation.
+- [`tally-runner`](https://github.com/yii2-framework/actions/blob/main/actions/tally/action.yml) - Tally base and head
+  comparison.
 - [`testo-runner`](https://github.com/yii2-framework/actions/blob/main/actions/testo/action.yml) - Advanced Testo
   execution.
 - [`yamllint`](https://github.com/yii2-framework/actions/blob/main/actions/yamllint/action.yml) - YAML validation.
@@ -213,6 +221,52 @@ jobs:
       # PHPStan integration
       phpstan: true
 ```
+
+### PHPBench
+
+```yaml
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - ".gitattributes"
+      - ".gitignore"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "README.md"
+
+  push: *ignore-paths
+
+name: benchmark
+
+permissions:
+  contents: read
+
+jobs:
+  phpbench:
+    uses: yii2-framework/actions/.github/workflows/phpbench.yml@v2
+    with:
+      # Benchmarks copied from the head commit onto the base commit, with the configuration file
+      phpbench-benchmark-paths: benchmarks
+      phpbench-configuration: phpbench.json
+      # Reported as warnings unless this is true
+      phpbench-fail-on-assertion: false
+      # A fixed runner image and one PHP version
+      os: '["ubuntu-24.04"]'
+      php-version: '["8.5"]'
+```
+
+- The job checks out the commit with `fetch-depth: 2` and runs PHPBench on its first parent, the base, and then on the
+  commit itself, the head, in the same job and directory. On `pull_request` the base is the tip of the base branch; on
+  `push` it is the previous commit. A commit without a parent is measured alone.
+- Before the base run, `phpbench-benchmark-paths` and the configuration file are copied from the head commit; the
+  Composer dependencies stay as installed for the head commit, so a dependency change is not measured.
+- The head run compares with the XML results of the base run (`--file`) and evaluates `phpbench-assertions`, one per
+  line: by default the mode time may grow by 20 % and the peak memory by 10 %. Variants that failed on the base commit,
+  such as a benchmark of new code, are compared with nothing.
+- Wall time on shared runners varies between identical runs, so a failed assertion is a warning unless
+  `phpbench-fail-on-assertion` is `true`. Only gross regressions are reliable; use [Tally](#tally) as the gate.
+- The report is written to the job summary, and the results are uploaded as `<artifact-name>-<php-version>-<os>`.
 
 ### PHPUnit
 
@@ -428,6 +482,53 @@ steps:
       only-shell: true
 ```
 
+### Tally
+
+```yaml
+---
+on:
+  pull_request: &ignore-paths
+    paths-ignore:
+      - ".gitattributes"
+      - ".gitignore"
+      - "CHANGELOG.md"
+      - "docs/**"
+      - "README.md"
+
+  push: *ignore-paths
+
+name: benchmark
+
+permissions:
+  contents: read
+
+jobs:
+  tally:
+    uses: yii2-framework/actions/.github/workflows/tally.yml@v2
+    with:
+      # Benchmarks copied from the head commit onto the base commit, with the configuration file
+      tally-benchmark-paths: benchmarks
+      tally-configuration: tally.php
+      # A fixed runner image and one PHP version
+      os: '["ubuntu-24.04"]'
+      php-version: '["8.5"]'
+```
+
+- Tally counts instructions, estimated cycles and memory under CodSpeed's Valgrind, so the numbers barely move between
+  runs on the same runner. The job runs Tally on the first parent of the checked out commit, the base, and then on the
+  commit itself, the head, as `phpbench.yml` does, and fails when the head is slower than the base beyond Tally's
+  tolerance: by default 2 % more instructions, 5 % more cycles but at least 2,000, and 5 % more memory.
+- Before the base run, `tally-benchmark-paths` and the configuration file are copied from the head commit, and the
+  Composer dependencies stay as installed for the head commit. `tally accept` then writes the base numbers into the
+  checked out benchmark files; nothing is committed. Expected numbers committed in the benchmarks are replaced only for
+  the cases that the base run measured outside their tolerance.
+- A case that fails on the base commit only, such as a benchmark of new code, is new and passes. A benchmark that cannot
+  be loaded on the base commit, for example because its data provider needs new code, stops the job.
+- Tally runs only on Linux x86_64 and aarch64 and needs the `posix` extension, which `extensions` loads by default. Keep
+  `os` on a fixed image: the counts depend on the image, the PHP build and its settings.
+- In the head run, Tally writes the comparison to the job summary and annotates the changed benchmarks. The results of
+  both runs are uploaded as `<artifact-name>-<php-version>-<os>`, in `base` and `head` directories.
+
 ### Testo
 
 ```yaml
@@ -477,7 +578,8 @@ PHP versions, while `ignore-platform-reqs` keeps applying it to every version. L
 workflow have no effect. In Assets and Playwright, both inputs apply only when `php-version` enables PHP setup.
 
 Both inputs are available in the `assets.yml`, `codeception.yml`, `composer-require-checker.yml`, `ecs.yml`,
-`infection.yml`, `phpstan.yml`, `phpunit.yml`, `phpunit-database.yml`, `playwright.yml` and `testo.yml` workflows.
+`infection.yml`, `phpbench.yml`, `phpstan.yml`, `phpunit.yml`, `phpunit-database.yml`, `playwright.yml`, `tally.yml` and
+`testo.yml` workflows.
 
 ```yaml
 jobs:

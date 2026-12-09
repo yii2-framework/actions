@@ -1,0 +1,175 @@
+---
+name: phpbench
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the results artifact, suffixed with the PHP version and the runner OS.
+        default: phpbench-results
+        type: string
+      artifact-retention-days:
+        description: Retention period in days for the results artifact.
+        default: 5
+        type: number
+      composer-command:
+        description: Composer command (install or update) to run.
+        default: update
+        type: string
+      composer-flags:
+        description: Additional composer flags
+        default: >-
+          --prefer-dist
+          --no-interaction
+          --no-progress
+          --optimize-autoloader
+          --ansi
+        type: string
+      composer-version:
+        description: Composer version to use.
+        default: ""
+        type: string
+      concurrency-group:
+        description: Concurrency group name.
+        default: ${{ github.workflow }}-${{ github.ref }}
+        type: string
+      enable-concurrency:
+        description: Enable concurrency.
+        default: true
+        type: boolean
+      extensions:
+        description: List of extensions to PHP.
+        default: ""
+        type: string
+      hook:
+        description: Command to run after the dependencies are installed, before the base commit is checked out.
+        default: ""
+        type: string
+      ignore-platform-reqs:
+        description: Whether to add --ignore-platform-reqs to composer command.
+        default: false
+        type: boolean
+      ignore-platform-reqs-php-version:
+        description: PHP versions as a JSON array string '[8.6]' to add --ignore-platform-reqs to composer command.
+        default: "[]"
+        type: string
+      os:
+        description: OS runner as a JSON array string '["ubuntu-24.04"]'; a fixed image keeps the timings of different runs comparable.
+        default: '["ubuntu-24.04"]'
+        type: string
+      php-ini-values:
+        description: Initial values for PHP configuration.
+        default: date.timezone='UTC'
+        type: string
+      php-version:
+        description: PHP versions as a JSON array string '[8.6]'; each version measures both commits in its own job.
+        default: "[8.6]"
+        type: string
+      phpbench-additional-args:
+        description: Additional `phpbench run` arguments for both runs, separated by whitespace; each word is passed as one argument.
+        default: ""
+        type: string
+      phpbench-assertions:
+        description: Assertions for the head run, one per line, each passed with `--assert`; they replace the assertions of the benchmarks, and empty keeps those.
+        default: |
+          mode(variant.time.avg) <= mode(baseline.time.avg) +/- 20%
+          mode(variant.mem.peak) <= mode(baseline.mem.peak) +/- 10%
+        type: string
+      phpbench-benchmark-paths:
+        description: Paths copied from the head commit onto the base commit before the base run, separated by whitespace; the configuration file is always copied.
+        default: benchmarks
+        type: string
+      phpbench-configuration:
+        description: PHPBench configuration file, passed with `--config`.
+        default: phpbench.json
+        type: string
+      phpbench-fail-on-assertion:
+        description: Whether a failed assertion fails the job; wall time on shared runners varies, so by default a failed assertion is only a warning.
+        default: false
+        type: boolean
+      phpbench-path:
+        description: Path to the PHPBench executable.
+        default: vendor/bin/phpbench
+        type: string
+      phpbench-report:
+        description: PHPBench report of both runs, passed with `--report`; the head run adds the difference from the base run.
+        default: aggregate
+        type: string
+      tools:
+        description: Tools to test, separated by comma.
+        default: ""
+        type: string
+
+    secrets:
+      AUTH_TOKEN:
+        description: GitHub token.
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  phpbench:
+    name: PHP ${{ matrix.php-version }}-${{ matrix.os }}
+
+    concurrency:
+      group: ${{ inputs.enable-concurrency && format('phpbench-{0}-{1}-{2}', matrix.os, matrix.php-version, inputs.concurrency-group) || format('phpbench-{0}-{1}-{2}-{3}', matrix.os, matrix.php-version, inputs.concurrency-group, github.run_id) }}
+      cancel-in-progress: ${{ inputs.enable-concurrency }}
+
+    runs-on: ${{ matrix.os }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJson(inputs.os) }}
+        php-version: ${{ fromJson(inputs.php-version) }}
+
+    steps:
+      - name: Checkout repository.
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Setup PHP Environment.
+        uses: $/actions/php-setup
+        with:
+          auth-token: ${{ secrets.AUTH_TOKEN }}
+          composer-command: ${{ inputs.composer-command }}
+          composer-flags: ${{ inputs.composer-flags }}
+          composer-version: ${{ inputs.composer-version }}
+          coverage-driver: none
+          extensions: ${{ inputs.extensions }}
+          ignore-platform-reqs: ${{ inputs.ignore-platform-reqs }}
+          ignore-platform-reqs-php-version: ${{ inputs.ignore-platform-reqs-php-version }}
+          ini-values: ${{ inputs.php-ini-values }}
+          php-version: ${{ matrix.php-version }}
+          tools: ${{ inputs.tools }}
+
+      - name: Run hook.
+        if: inputs.hook != ''
+        shell: bash
+        env:
+          HOOK: ${{ inputs.hook }}
+        run: bash -euo pipefail -c "$HOOK"
+
+      - name: Run PHPBench on the base and head commits.
+        uses: $/actions/phpbench
+        with:
+          additional-args: ${{ inputs.phpbench-additional-args }}
+          assertions: ${{ inputs.phpbench-assertions }}
+          benchmark-paths: ${{ inputs.phpbench-benchmark-paths }}
+          configuration: ${{ inputs.phpbench-configuration }}
+          fail-on-assertion: ${{ inputs.phpbench-fail-on-assertion }}
+          path: ${{ inputs.phpbench-path }}
+          report: ${{ inputs.phpbench-report }}
+          results-path: ${{ runner.temp }}/phpbench
+
+      - name: Upload PHPBench results.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          if-no-files-found: warn
+          name: ${{ format('{0}-{1}-{2}', inputs.artifact-name, matrix.php-version, matrix.os) }}
+          path: ${{ runner.temp }}/phpbench
+          retention-days: ${{ inputs.artifact-retention-days }}
