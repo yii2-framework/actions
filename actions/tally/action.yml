@@ -185,7 +185,10 @@ runs:
       run: |
         set -euo pipefail
 
-        args=(run "--config=${CONFIG_INPUT:-tally.php}" "--output=${RESULTS_PATH:-$RUNNER_TEMP/tally}/head")
+        results="${RESULTS_PATH:-$RUNNER_TEMP/tally}"
+        mkdir -p "$results"
+
+        args=(run "--config=${CONFIG_INPUT:-tally.php}" "--output=$results/head")
 
         # Additional arguments are whitespace-separated; each word is passed as one argument.
         if [ -n "$ADDITIONAL_ARGS" ]; then
@@ -196,5 +199,25 @@ runs:
           fi
         fi
 
-        # In GitHub Actions, Tally writes the comparison to the job summary and annotates the changed benchmarks.
-        "$PATH_INPUT" "${args[@]}"
+        # In GitHub Actions, Tally writes the comparison to the job summary and annotates the changed benchmarks. The
+        # console report is kept for the next step, which reads the allowed difference from it.
+        "$PATH_INPUT" "${args[@]}" 2>&1 | tee "$results/report.txt"
+
+    - name: Write the base and head counts to the job summary.
+      if: ${{ !cancelled() && steps.commits.outputs.head != '' }}
+      shell: bash
+      env:
+        BASE_SHA: ${{ steps.commits.outputs.base }}
+        HEAD_SHA: ${{ steps.commits.outputs.head }}
+        RESULTS_PATH: ${{ inputs.results-path }}
+      run: |
+        set -euo pipefail
+
+        results="${RESULTS_PATH:-$RUNNER_TEMP/tally}"
+
+        # A step of its own, so the table is written also when a run failed, within its own 1 MiB of job summary. The
+        # script prints only a complete table, so a failure leaves the job summary as it was.
+        if ! php "$GITHUB_ACTION_PATH/summary.php" "$results" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY"; then
+          echo "::error title=Tally summary failed::The base and head counts could not be written to the job summary."
+          exit 1
+        fi

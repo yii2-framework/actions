@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v2.0.10 Under development
 
+- feat(actions): write base and head tables of the `phpbench` and `tally` results to the job summary of their composite actions.
+
 ## v2.0.9 December 09, 2026
 
 - ci(actions): add the reusable `phpbench.yml` and `tally.yml` workflows and composite actions that compare base and head benchmarks.

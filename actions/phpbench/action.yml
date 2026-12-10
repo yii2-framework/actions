@@ -202,6 +202,7 @@ runs:
         BASE_SHA: ${{ steps.commits.outputs.base }}
         CONFIG_INPUT: ${{ inputs.configuration }}
         FAIL_ON_ASSERTION: ${{ inputs.fail-on-assertion }}
+        HEAD_SHA: ${{ steps.commits.outputs.head }}
         PATH_INPUT: ${{ inputs.path }}
         REPORT_INPUT: ${{ inputs.report }}
         RESULTS_PATH: ${{ inputs.results-path }}
@@ -220,12 +221,8 @@ runs:
         # The base run dumps its results only when it completes; without them there is no baseline to compare with.
         if [ -f "$results/base.xml" ]; then
           args+=("--file=$results/base.xml")
-          comparison="Compared with the base commit \`$BASE_SHA\`."
         elif [ -n "$BASE_SHA" ]; then
           echo "::warning title=No PHPBench baseline::The base run kept no results; the head commit is measured alone."
-          comparison="The base run kept no results; the head commit is measured alone."
-        else
-          comparison="There is no base commit; the head commit is measured alone."
         fi
 
         # Each non-empty line is one assertion.
@@ -248,15 +245,15 @@ runs:
 
         "$PATH_INPUT" "${args[@]}" 2>&1 | tee "$results/report.txt" || status=$?
 
-        {
-          echo "### PHPBench on PHP $(php -r 'echo PHP_VERSION;')"
-          echo
-          echo "$comparison"
-          echo
-          echo '```text'
-          cat "$results/report.txt"
-          echo '```'
-        } >> "$GITHUB_STEP_SUMMARY"
+        summary=0
+
+        # The table of both runs, the assertion outcome and the report, collapsed. The script prints only a complete
+        # section, so a failure leaves the job summary as it was.
+        php "$GITHUB_ACTION_PATH/summary.php" "$results" "$BASE_SHA" "$HEAD_SHA" >> "$GITHUB_STEP_SUMMARY" || summary=$?
+
+        if [ "$summary" -ne 0 ]; then
+          echo "::error title=PHPBench summary failed::The comparison could not be written to the job summary."
+        fi
 
         # Exit code 2 means that an assertion failed; wall time on shared runners only reveals gross regressions.
         if [ "$status" -eq 2 ] && [ "$FAIL_ON_ASSERTION" != "true" ]; then
@@ -268,3 +265,5 @@ runs:
           echo "::error title=PHPBench head run failed::PHPBench exited with code $status on the head commit."
           exit "$status"
         fi
+
+        exit "$summary"
