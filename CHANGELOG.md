@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## v2.0.10 Under development
+## v2.0.10 December 09, 2026
 
 - feat(actions): write base and head tables of the `phpbench` and `tally` results to the job summary of their composite actions.
 
@@ -93,5 +93,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## v1.0.0 October 06, 2025
 
 - feat: initial release
-- feat(super-linter): add biome validation options to `super-linter.yml` workflow.
-- fix(workflows): simplify workflow triggers by using an anchor for `paths-ignore` in multiple workflows.
