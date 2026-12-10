@@ -266,7 +266,11 @@ jobs:
   such as a benchmark of new code, are compared with nothing.
 - Wall time on shared runners varies between identical runs, so a failed assertion is a warning unless
   `phpbench-fail-on-assertion` is `true`. Only gross regressions are reliable; use [Tally](#tally) as the gate.
-- The report is written to the job summary, and the results are uploaded as `<artifact-name>-<php-version>-<os>`.
+- The job summary has a table with one row per benchmark case, a subject with one parameter set: the mode time and peak
+  memory of both commits, their change and the assertion status. Without a baseline it has the head results alone, and
+  it shows at most 500 cases. The assertion outcome and the PHPBench report, collapsed, follow it. A PHP script of the
+  composite writes the table with the `dom` extension, which PHPBench requires as well.
+- The results and the report, `report.txt`, are uploaded as `<artifact-name>-<php-version>-<os>`.
 
 ### PHPUnit
 
@@ -526,8 +530,12 @@ jobs:
   be loaded on the base commit, for example because its data provider needs new code, stops the job.
 - Tally runs only on Linux x86_64 and aarch64 and needs the `posix` extension, which `extensions` loads by default. Keep
   `os` on a fixed image: the counts depend on the image, the PHP build and its settings.
-- In the head run, Tally writes the comparison to the job summary and annotates the changed benchmarks. The results of
-  both runs are uploaded as `<artifact-name>-<php-version>-<os>`, in `base` and `head` directories.
+- In the head run, Tally writes its report to the job summary and annotates the changed benchmarks; the report compares
+  the head with the expected numbers. A table follows it, also when the head run fails, with one row per case: the
+  instructions, cycles and memory of both commits as measured and their change. Without a base commit it has the head
+  counts alone, and it shows at most 500 cases.
+- The results of both runs are uploaded as `<artifact-name>-<php-version>-<os>`, in `base` and `head` directories, with
+  the console report of the head run in `report.txt`.
 
 ### Testo
 
