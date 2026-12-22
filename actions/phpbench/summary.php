@@ -120,31 +120,97 @@ function comparisonTable(array $base, array $head): string
         'Status',
     ];
     $names = displayNames($base + $head);
+    $unpaired = unpairedVariants($base, $head);
     $rows = [];
 
-    // The order of the head run, then the cases that only the base run has.
-    foreach ($head + $base as $key => $case) {
-        $before = $base[$key] ?? null;
-        $after = $head[$key] ?? null;
-        $status = $after === null ? ['missing at head'] : status($after);
+    // The order of the head run, then the cases that only the base run has or that are not compared.
+    foreach ($head as $key => $after) {
+        $before = isset($unpaired[variantIdentity($after)]) ? null : $base[$key] ?? null;
+        $status = status($after);
 
-        if ($before === null) {
+        if (isset($unpaired[variantIdentity($after)])) {
+            $status = $status === ['ok'] ? ['not compared'] : ['not compared', ...$status];
+        } elseif ($before === null) {
             $status = $status === ['ok'] ? ['new at head'] : ['new at head', ...$status];
         }
 
-        $rows[] = [
-            ...$names[$key],
-            formatTime($before),
-            formatTime($after),
-            change($before['mode'] ?? null, $after['mode'] ?? null),
-            formatMemory($before['memory'] ?? null),
-            formatMemory($after['memory'] ?? null),
-            change($before['memory'] ?? null, $after['memory'] ?? null),
-            implode(', ', $status),
-        ];
+        $rows[] = comparisonRow($names[$key], $before, $after, $status);
+    }
+
+    foreach ($base as $key => $before) {
+        if (isset($unpaired[variantIdentity($before)])) {
+            $rows[] = comparisonRow($names[$key], $before, null, ['not compared']);
+        } elseif (!isset($head[$key])) {
+            $rows[] = comparisonRow($names[$key], $before, null, ['missing at head']);
+        }
     }
 
     return table($header, $rows, 3);
+}
+
+/**
+ * @param array{string, string, string} $name
+ * @param array<string, mixed>|null $before
+ * @param array<string, mixed>|null $after
+ * @param non-empty-list<string> $status
+ *
+ * @return list<string>
+ */
+function comparisonRow(array $name, array|null $before, array|null $after, array $status): array
+{
+    return [
+        ...$name,
+        formatTime($before),
+        formatTime($after),
+        change($before['mode'] ?? null, $after['mode'] ?? null),
+        formatMemory($before['memory'] ?? null),
+        formatMemory($after['memory'] ?? null),
+        change($before['memory'] ?? null, $after['memory'] ?? null),
+        implode(', ', $status),
+    ];
+}
+
+/**
+ * The class, subject, parameter set, revolutions and warmup of a variant, which the variants of a subject that differ
+ * only in their number of iterations share.
+ *
+ * @param array<string, mixed> $case
+ */
+function variantIdentity(array $case): string
+{
+    return implode("\0", [$case['class'], $case['subject'], $case['set'], $case['revs'], $case['warmup']]);
+}
+
+/**
+ * The identities that both runs have with a different number of variants. Such variants differ only in their number
+ * of iterations, which the results do not keep for a failed variant, so their position does not say which base
+ * variant belongs to which head variant, and they are listed without a comparison.
+ *
+ * @param array<string, array<string, mixed>> $base
+ * @param array<string, array<string, mixed>> $head
+ *
+ * @return array<string, true>
+ */
+function unpairedVariants(array $base, array $head): array
+{
+    $counts = [];
+
+    foreach ([$base, $head] as $run => $cases) {
+        foreach ($cases as $case) {
+            $identity = variantIdentity($case);
+            $counts[$identity][$run] = ($counts[$identity][$run] ?? 0) + 1;
+        }
+    }
+
+    $unpaired = [];
+
+    foreach ($counts as $identity => $count) {
+        if (isset($count[0], $count[1]) && $count[0] !== $count[1]) {
+            $unpaired[$identity] = true;
+        }
+    }
+
+    return $unpaired;
 }
 
 /**
@@ -178,7 +244,8 @@ function status(array $case): array
 
 /**
  * The benchmark as PHPBench's aggregate report shows it, by the short class name unless two classes share it, then the
- * subject and the parameter set, numbered when a subject repeats it.
+ * subject and the parameter set, with its revolutions and warmup when a subject repeats it, and a number when those
+ * repeat too.
  *
  * @param array<string, array<string, mixed>> $cases
  *
@@ -192,11 +259,31 @@ function displayNames(array $cases): array
         $classes[shortClass($case['class'])][$case['class']] = true;
     }
 
+    $variants = [];
+    $repetitions = [];
+
+    foreach ($cases as $case) {
+        $subject = implode("\0", [$case['class'], $case['subject'], $case['set']]);
+        $variants[$subject] = ($variants[$subject] ?? 0) + 1;
+        $repetitions[$subject . "\0" . $case['revs'] . "\0" . $case['warmup']][$case['repetition']] = true;
+    }
+
     $names = [];
 
     foreach ($cases as $key => $case) {
         $class = count($classes[shortClass($case['class'])]) > 1 ? $case['class'] : shortClass($case['class']);
-        $set = $case['set'] . ($case['occurrence'] > 1 ? ' #' . $case['occurrence'] : '');
+        $subject = implode("\0", [$case['class'], $case['subject'], $case['set']]);
+        $set = $case['set'];
+
+        if ($variants[$subject] > 1) {
+            $set .= ' (revs ' . $case['revs'] . ', warmup ' . $case['warmup'] . ')';
+        }
+
+        // Variants that differ only in their number of iterations share revolutions and warmup, so they are numbered.
+        if (count($repetitions[$subject . "\0" . $case['revs'] . "\0" . $case['warmup']]) > 1) {
+            $set .= ' #' . $case['repetition'];
+        }
+
         $names[$key] = [
             '<code>' . escapeText($class, MAX_NAME_LENGTH) . '</code>',
             '<code>' . escapeText($case['subject'], MAX_NAME_LENGTH) . '</code>',
@@ -249,7 +336,7 @@ function table(array $header, array $rows, int $textColumns): string
 }
 
 /**
- * Reads the variants of a results file by benchmark class, subject, parameter set and its occurrence in the subject.
+ * Reads the variants of a results file by benchmark class, subject, parameter set, revolutions and warmup.
  *
  * @return array<string, array<string, mixed>>
  */
@@ -281,11 +368,18 @@ function readResults(string $file): array
 
         foreach ($xpath->query('subject', $benchmark) as $subject) {
             $name = $subject->getAttribute('name');
-            $occurrences = [];
+            $repetitions = [];
 
             foreach ($xpath->query('variant', $subject) as $variant) {
                 $set = $xpath->evaluate('string(parameter-set/@name)', $variant);
-                $occurrence = $occurrences[$set] = ($occurrences[$set] ?? 0) + 1;
+                $revs = $variant->getAttribute('revs');
+                $warmup = $variant->getAttribute('warmup');
+
+                // PHPBench builds one variant for each parameter set, number of iterations, revolutions and warmup. The
+                // results keep no iteration count for a failed variant, so the set, revolutions and warmup identify a
+                // variant in both files, and its position only among the variants that share all three.
+                $identity = implode("\0", [$set, $revs, $warmup]);
+                $repetition = $repetitions[$identity] = ($repetitions[$identity] ?? 0) + 1;
                 $mode = $xpath->evaluate('string(stats/@mode)', $variant);
                 $memory = null;
 
@@ -295,17 +389,19 @@ function readResults(string $file): array
 
                 $unit = $variant->getAttribute('output-time-unit');
                 $precision = $variant->getAttribute('output-time-precision');
-                $results[implode("\0", [$class, $name, $set, $occurrence])] = [
+                $results[implode("\0", [$class, $name, $identity, $repetition])] = [
                     'class' => $class,
                     'errors' => $xpath->query('errors/error', $variant)->length > 0,
                     'failures' => $xpath->query('failures/failure', $variant)->length,
                     'memory' => $memory,
                     'mode' => is_numeric($mode) ? (float) $mode : null,
-                    'occurrence' => $occurrence,
                     'precision' => preg_match('/^\d+$/', $precision) === 1 ? min((int) $precision, 6) : 3,
+                    'repetition' => $repetition,
+                    'revs' => $revs,
                     'set' => $set,
                     'subject' => $name,
                     'unit' => isset(TIME_UNITS[$unit]) ? $unit : 'microseconds',
+                    'warmup' => $warmup,
                 ];
             }
         }
