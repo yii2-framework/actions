@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## v2.0.11 Under development
 
+- fix(actions): harden the `phpbench` and `tally` comparisons against stale results, failed base runs and mismatched variants.
+
 ## v2.0.10 December 09, 2026
 
 - feat(actions): write base and head tables of the `phpbench` and `tally` results to the job summary of their composite actions.
