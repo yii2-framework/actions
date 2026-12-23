@@ -58,8 +58,8 @@ on:
         default: "[8.6]"
         type: string
       tools:
-        description: Tools to test, separated by comma.
-        default:
+        description: Tools to install, separated by comma; must include composer-require-checker.
+        default: composer-require-checker
         type: string
 
     secrets:
@@ -111,6 +111,6 @@ jobs:
         shell: bash
         env:
           COMPOSER_REQUIRE_CHECKER_COMMAND: >-
-            vendor/bin/composer-require-checker
+            composer-require-checker
             ${{ inputs.command-options }}
         run: bash -euo pipefail -c "$COMPOSER_REQUIRE_CHECKER_COMMAND"

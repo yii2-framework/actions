@@ -167,6 +167,10 @@ jobs:
       command-options: "--config-file=.composer-require-checker.json"
 ```
 
+The workflow installs Composer Require Checker as a tool, so the package does not need it in `require-dev`; its recent
+releases require a newer PHP than a package may support. To pin a release, set `tools`, for example to
+`composer-require-checker:4.25.0`.
+
 ### Easy Coding Standard
 
 ```yaml
