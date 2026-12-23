@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## v2.0.11 Under development
+## v2.0.11 December 23, 2026
 
 - fix(actions): harden the `phpbench` and `tally` comparisons against stale results, failed base runs and mismatched variants.
 - feat(workflows): install Composer Require Checker as a tool in `composer-require-checker.yml`, so packages need not require it.
